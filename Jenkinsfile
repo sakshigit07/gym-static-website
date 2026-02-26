@@ -1,0 +1,53 @@
+pipeline {
+    agent any
+
+    environment {
+        SERVER_IP      = '172.31.31.203'
+        SSH_CREDENTIAL = 'gym-key'
+        REPO_URL       = 'https://github.com/sakshigit07/gym-static-website.git'
+        BRANCH         = 'main'
+        REMOTE_USER    = 'ubuntu'
+        REMOTE_PATH    = '/var/www/html'
+    }
+
+    stages {
+
+        stage('Clone Repository') {
+            steps {
+                git branch: "${BRANCH}", url: "${REPO_URL}"
+            }
+        }
+
+        stage('Deploy to Target Server') {
+            steps {
+                sshagent(credentials: ["${SSH_CREDENTIAL}"]) {
+                    sh """
+                        ssh -o StrictHostKeyChecking=no ${REMOTE_USER}@${SERVER_IP} 'mkdir -p ${REMOTE_PATH}'
+                        scp -o StrictHostKeyChecking=no -r * ${REMOTE_USER}@${SERVER_IP}:${REMOTE_PATH}
+
+                        """
+                }
+            }
+        }
+
+        stage('Restart Nginx') {
+            steps {
+                sshagent(credentials: ["${SSH_CREDENTIAL}"]) {
+                    sh """
+                        ssh -o StrictHostKeyChecking=no ${REMOTE_USER}@${SERVER_IP} '
+                        sudo systemctl restart nginx
+                        '
+                        """
+                }
+            }
+        }
+    }
+    post {
+        success {
+            echo 'Deployment Successful'
+        }
+        failure {
+            echo 'Deployment Failed'
+        }
+    }
+}
